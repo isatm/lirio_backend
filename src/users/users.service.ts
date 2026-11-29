@@ -170,13 +170,14 @@ async login(loginUserDto: LoginUserDto) {
   }
 
   /**
-   * Cuentas sugeridas: primero las que comparten categorías preferidas
-   * con el usuario actual (máximo 4) y se completa con cuentas aleatorias.
+   * Cuentas sugeridas: primero algunas de las cuentas que el usuario ya sigue,
+   * luego las que comparten categorías preferidas con él (máximo 4) y se
+   * completa con cuentas aleatorias.
    */
   async suggestions(limit: number, currentUserId?: string) {
     const size = Math.min(Math.max(limit, 1), 20);
-    const prefCount = Math.min(size, 4);
 
+    let followed: any[] = [];
     let matched: any[] = [];
     let currentObjectId: Types.ObjectId | null = null;
 
@@ -184,7 +185,34 @@ async login(loginUserDto: LoginUserDto) {
       currentObjectId = new Types.ObjectId(currentUserId);
     }
 
+    // Fase 0: cuentas que ya sigue, elegidas al azar para que roten entre
+    // recargas en lugar de repetirse siempre las mismas.
     if (currentObjectId) {
+      const followedIds = await this.followsService.listFollowingIds(
+        currentObjectId.toString(),
+      );
+
+      if (followedIds.length > 0) {
+        followed = await this.userModel.aggregate([
+          {
+            $match: {
+              _id: { $in: followedIds.map((id) => new Types.ObjectId(id)) },
+            },
+          },
+          { $sample: { size: Math.min(size, 2) } },
+          { $project: { password: 0, push_token: 0 } },
+        ]);
+      }
+    }
+
+    const followedSampleIds = followed.map((user) => user._id);
+    const prefCount = Math.max(
+      Math.min(size, 4) - followedSampleIds.length,
+      0,
+    );
+
+    // Fase 1: afinidad por categorías preferidas.
+    if (currentObjectId && prefCount > 0) {
       const current = await this.userModel
         .findById(currentObjectId)
         .select('preferred_categories');
@@ -195,7 +223,7 @@ async login(loginUserDto: LoginUserDto) {
         matched = await this.userModel.aggregate([
           {
             $match: {
-              _id: { $ne: currentObjectId },
+              _id: { $ne: currentObjectId, $nin: followedSampleIds },
               preferred_categories: { $in: preferred },
             },
           },
@@ -217,19 +245,31 @@ async login(loginUserDto: LoginUserDto) {
 
     const matchedIds = matched.map((user) => user._id);
 
+    // Fase 2: relleno aleatorio.
     const random = await this.userModel.aggregate([
       {
         $match: {
           ...(currentObjectId
-            ? { _id: { $nin: [currentObjectId, ...matchedIds] } }
+            ? {
+                _id: {
+                  $nin: [currentObjectId, ...followedSampleIds, ...matchedIds],
+                },
+              }
             : {}),
         },
       },
-      { $sample: { size: Math.max(size - matchedIds.length, 0) } },
+      {
+        $sample: {
+          size: Math.max(
+            size - followedSampleIds.length - matchedIds.length,
+            0,
+          ),
+        },
+      },
       { $project: { password: 0, push_token: 0 } },
     ]);
 
-    return [...matched, ...random].slice(0, size);
+    return [...followed, ...matched, ...random].slice(0, size);
   }
 
   async findOne(id: string) {
