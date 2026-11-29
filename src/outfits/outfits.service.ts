@@ -270,4 +270,17 @@ export class OutfitsService {
       };
     });
   }
+
+  async findPublicOutfitsByUser(userId: string) {
+  const outfits = await this.outfitModel
+    .find({
+      user_id: userId,
+      is_public: true,
+    })
+    .sort({ createdAt: -1 });
+
+  const views = await this.toViews(outfits);
+
+  return views.filter((outfit) => outfit.is_available);
+}
 }

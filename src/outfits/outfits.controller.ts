@@ -90,4 +90,10 @@ export class OutfitsController {
 
     return this.outfitsService.remove(id, user.id);
   }
+  
+  @Get('user/:userId/public')
+  @UseGuards(JwtAuthGuard)
+  findPublicOutfitsByUser(@Param('userId') userId: string) {
+    return this.outfitsService.findPublicOutfitsByUser(userId);
+  }
 }

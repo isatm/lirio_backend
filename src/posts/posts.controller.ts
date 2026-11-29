@@ -108,6 +108,13 @@ export class PostsController {
     return this.postsService.getMyPosts(user.id);
   }
 
+
+  @Get('user/:userId')
+  @UseGuards(JwtAuthGuard)
+  findPostsByUser(@Param('userId') userId: string) {
+    return this.postsService.findPostsByUser(userId);
+  }
+
   @Get(':id')
   findOne(@Param('id') id: string) {
     return this.postsService.findOne(id);

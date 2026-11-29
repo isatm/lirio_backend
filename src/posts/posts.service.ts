@@ -402,4 +402,10 @@ async getComments(postId: string) {
 
     return { message: 'Comentario eliminado correctamente' };
   }
+
+  async findPostsByUser(userId: string) {
+    return this.postModel
+      .find({ user_id: userId })
+      .sort({ createdAt: -1 });
+  }
 }
