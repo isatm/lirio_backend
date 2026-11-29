@@ -52,6 +52,13 @@ export class Post {
   })
   user_id: string;
 
+  /** Los 3 colores dominantes de la imagen, extraídos al subirla. */
+  @Prop({
+    type: [String],
+    default: ['#A09B95', '#DCC7A8', '#FCFAF8'],
+  })
+  color_palette: string[];
+
   @Prop({
     type: [{ type: Types.ObjectId, ref: 'Category' }],
     required: true,

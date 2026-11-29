@@ -54,6 +54,7 @@ export class PostsService {
     createPostDto: CreatePostDto,
     userId: string,
     imageUrl: string,
+    colorPalette?: string[],
   ) {
     await this.garmentTypesService.ensureExists(createPostDto.garment_type_id);
 
@@ -62,6 +63,7 @@ export class PostsService {
       category_ids: [createPostDto.category_ids].flat(),
       image: imageUrl,
       user_id: userId,
+      ...(colorPalette ? { color_palette: colorPalette } : {}),
     });
 
     return {

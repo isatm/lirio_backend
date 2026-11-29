@@ -69,6 +69,7 @@ export class PostsController {
       createPostDto,
       user.id,
       result.url,
+      result.palette,
     );
   }
 
