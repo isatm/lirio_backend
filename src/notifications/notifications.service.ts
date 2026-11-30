@@ -73,6 +73,7 @@ export class NotificationsService {
       return {
         ...notification.toObject(),
         sender: {
+          id: notification.sender_id,
           user_name: sender?.user_name ?? 'Usuario',
           avatar_url: sender?.avatar_url ?? '',
         },

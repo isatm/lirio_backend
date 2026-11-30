@@ -145,7 +145,7 @@ async login(loginUserDto: LoginUserDto) {
   return user;
 }
 
-  /** Busca cuentas por nombre de usuario, correo o bio. */
+  /** Busca cuentas por nombre de usuario, correo o bio, ordenadas por relevancia. */
   async search(q: string, limit?: number) {
     const term = q.trim();
     const size = Math.min(Math.max(limit ?? 10, 1), 20);
@@ -155,18 +155,44 @@ async login(loginUserDto: LoginUserDto) {
     }
 
     const escaped = term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const regex = new RegExp(escaped, 'i');
+    const startsWithRegex = new RegExp(`^${escaped}`, 'i');
+    const containsRegex = new RegExp(escaped, 'i');
 
-    return this.userModel
-      .find({
-        $or: [
-          { user_name: regex },
-          { email: regex },
-          { bio: regex },
-        ],
-      })
-      .select('-password -push_token')
-      .limit(size);
+    return this.userModel.aggregate([
+      {
+        $match: {
+          role: 'USER',
+          $or: [
+            { user_name: containsRegex },
+            { email: containsRegex },
+            { bio: containsRegex },
+          ],
+        },
+      },
+      {
+        $addFields: {
+          score: {
+            $cond: [
+              // Prioridad 1: user_name empieza exactamente con la query
+              { $regexMatch: { input: '$user_name', regex: startsWithRegex } },
+              3,
+              {
+                $cond: [
+                  // Prioridad 2: user_name contiene la query
+                  { $regexMatch: { input: '$user_name', regex: containsRegex } },
+                  2,
+                  // Prioridad 3: coincide solo en email o bio
+                  1,
+                ],
+              },
+            ],
+          },
+        },
+      },
+      { $sort: { score: -1, user_name: 1 } },
+      { $limit: size },
+      { $project: { password: 0, push_token: 0 } },
+    ]);
   }
 
   /**
@@ -196,6 +222,7 @@ async login(loginUserDto: LoginUserDto) {
         followed = await this.userModel.aggregate([
           {
             $match: {
+              role: 'USER',
               _id: { $in: followedIds.map((id) => new Types.ObjectId(id)) },
             },
           },
@@ -223,6 +250,7 @@ async login(loginUserDto: LoginUserDto) {
         matched = await this.userModel.aggregate([
           {
             $match: {
+              role: 'USER',
               _id: { $ne: currentObjectId, $nin: followedSampleIds },
               preferred_categories: { $in: preferred },
             },
@@ -249,6 +277,7 @@ async login(loginUserDto: LoginUserDto) {
     const random = await this.userModel.aggregate([
       {
         $match: {
+          role: 'USER',
           ...(currentObjectId
             ? {
                 _id: {
